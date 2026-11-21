@@ -1,0 +1,49 @@
+name: safe-destroy
+
+# backup y despues destroy. destroy corre solo si backup termino bien: el
+# respaldo quedo en Google Drive con el MD5 comprobado, o la base estaba vacia
+# y no habia nada que respaldar. Si backup falla, no se borra nada.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Escribe "destroy" para respaldar en Google Drive y despues borrar todo en AWS'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Todo el encadenado tiene el candado: nada se cuela entre backup y destroy.
+concurrency:
+  group: mlflow-infra
+  cancel-in-progress: false
+
+jobs:
+  # Antes del respaldo, para no gastar media hora si la palabra esta mal.
+  confirmacion:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirmacion
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != destroy ]; then
+            echo "::error::Escribe destroy en la confirmacion para respaldar y borrar."
+            exit 1
+          fi
+
+  backup:
+    needs: confirmacion
+    uses: ./.github/workflows/backup.yml
+    secrets: inherit
+    with:
+      encadenado: true
+
+  destroy:
+    needs: backup
+    uses: ./.github/workflows/destroy.yml
+    secrets: inherit
+    with:
+      confirm: ${{ inputs.confirm }}
+      encadenado: true

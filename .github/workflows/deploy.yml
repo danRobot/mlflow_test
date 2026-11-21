@@ -5,13 +5,21 @@ name: deploy
 # fallar el deploy de MLflow).
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      encadenado:
+        description: Lo llama otro workflow (full-deploy o safe-destroy)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 # deploy y destroy nunca corren a la vez
 concurrency:
-  group: mlflow-infra
+  # Llamado desde full-deploy o safe-destroy, que ya tienen el grupo mlflow-infra:
+  # uno propio, para no esperarse a si mismo.
+  group: ${{ inputs.encadenado && format('mlflow-infra-{0}', github.run_id) || 'mlflow-infra' }}
   cancel-in-progress: false
 
 # Credenciales del Learner Lab (AWS Details). Caducan con cada sesion:

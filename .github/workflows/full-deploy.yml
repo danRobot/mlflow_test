@@ -1,0 +1,50 @@
+name: full-deploy
+
+# deploy y despues restore. restore corre solo si deploy termino bien (la
+# etapa de la EC2 de pruebas nunca lo hace fallar). Trae el respaldo mas
+# reciente de Google Drive y REEMPLAZA la base: pensado para despues de un
+# safe-destroy o de un reinicio del lab.
+on:
+  workflow_dispatch:
+    inputs:
+      confirmar:
+        description: 'Escribe "restaurar" para desplegar y REEMPLAZAR la base por el respaldo mas reciente de Google Drive'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Todo el encadenado tiene el candado: nada se cuela entre deploy y restore.
+concurrency:
+  group: mlflow-infra
+  cancel-in-progress: false
+
+jobs:
+  # Antes del deploy: con la palabra mal no se despliega a medias.
+  confirmacion:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirmacion
+        env:
+          CONFIRM: ${{ inputs.confirmar }}
+        run: |
+          if [ "$CONFIRM" != restaurar ]; then
+            echo "::error::Escribe restaurar en la confirmacion para desplegar y restaurar."
+            exit 1
+          fi
+
+  deploy:
+    needs: confirmacion
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit
+    with:
+      encadenado: true
+
+  restore:
+    needs: deploy
+    uses: ./.github/workflows/restore.yml
+    secrets: inherit
+    with:
+      confirmar: ${{ inputs.confirmar }}
+      encadenado: true
